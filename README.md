@@ -62,4 +62,3 @@ This is a static snapshot: it has no current-day records or live source to refre
 
 I would add date-range filtering and charts, then use the operational insights to show evidence-backed trends over the selected period.
 
-See [SUBMISSION.md](./SUBMISSION.md) for the project submission answers.
