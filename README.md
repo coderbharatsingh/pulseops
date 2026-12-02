@@ -25,6 +25,14 @@ Open http://localhost:3000.
 
 No environment variables or `.env` file are required for the bundled static dataset.
 
+To clear the backend's in-memory cache while the development server is running:
+
+```bash
+npm run cache:clear
+```
+
+If the server uses a different local address, set `PULSEOPS_URL` to its base URL before running the command.
+
 ## API
 
 - `GET /api/usage` returns cleaned records and dataset metadata.
