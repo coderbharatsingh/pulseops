@@ -1,13 +1,22 @@
 import { Dashboard } from "../components/Dashboard.jsx";
-import { insightsResponse, summaryResponse, usageResponse } from "../lib/api.js";
-import { selectService } from "../lib/usage.js";
+import { GET as getUsage } from "./api/usage/route.js";
+import { GET as getSummary } from "./api/summary/route.js";
+import { GET as getInsights } from "./api/insights/route.js";
 
-export default function HomePage() {
-  const selection = selectService("all");
+export const dynamic = "force-dynamic";
+
+export default async function HomePage() {
+  const apiRequest = (endpoint) => new Request(`http://pulseops.local/api/${endpoint}?service=all`);
+  const responses = await Promise.all([
+    getUsage(apiRequest("usage")),
+    getSummary(apiRequest("summary")),
+    getInsights(apiRequest("insights")),
+  ]);
+  const [usage, summary, insights] = await Promise.all(responses.map((response) => response.json()));
   const initialData = {
-    usage: usageResponse(selection),
-    summary: summaryResponse(selection),
-    insights: insightsResponse(selection),
+    usage,
+    summary,
+    insights,
   };
   return <Dashboard initialData={initialData} />;
 }

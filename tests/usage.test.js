@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanUsageData, cleanedUsage, selectService, summarize } from "../lib/usage.js";
+import { aggregateByService, cleanUsageData, cleanedUsage, currentDateInIST, selectService, splitByToday, summarize } from "../lib/usage.js";
 
 describe("bundled usage data", () => {
   it("normalizes services and removes duplicate and invalid records", () => {
@@ -36,5 +36,24 @@ describe("bundled usage data", () => {
       errorRate: (166560 / 44543545) * 100,
       totalCost: 16860.28,
     });
+  });
+
+  it("uses the IST date boundary when splitting today from historical data", () => {
+    const istDate = currentDateInIST(new Date("2026-10-31T18:31:00.000Z"));
+    expect(istDate).toBe("2026-11-01");
+    const periods = splitByToday([
+      { date: "2026-11-01", requests: 7 },
+      { date: "2026-10-31", requests: 5 },
+    ], istDate);
+    expect(periods.today).toHaveLength(1);
+    expect(periods.historical).toHaveLength(1);
+  });
+
+  it("aggregates region-level records into distinct service days", () => {
+    const rows = aggregateByService(cleanedUsage.records);
+    const payments = rows.find((row) => row.service === "payments-api");
+    expect(payments.requests).toBe(3038973);
+    expect(payments.daysReported).toBe(30);
+    expect(rows).toHaveLength(8);
   });
 });
