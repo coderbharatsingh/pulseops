@@ -1,5 +1,7 @@
 import "./globals.css";
 import "react-loading-skeleton/dist/skeleton.css";
+import "react-date-range/dist/styles.css";
+import "react-date-range/dist/theme/default.css";
 import { Providers } from "./providers.js";
 
 export const metadata = {

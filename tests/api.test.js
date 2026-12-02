@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GET as getUsage } from "../app/api/usage/route.js";
 import { GET as getSummary } from "../app/api/summary/route.js";
 import { GET as getInsights } from "../app/api/insights/route.js";
+import { cleanedUsage } from "../lib/usage.js";
 
 const request = (endpoint, query = "") => new Request(`http://localhost/api/${endpoint}${query}`);
 
@@ -36,6 +37,26 @@ describe("usage API", () => {
     expect(insights.data.today.dataQualityWarnings).toHaveLength(0);
     expect(insights.data.historical.dataQualityWarnings).toHaveLength(1);
     expect(insights.data.historical.dataQualityWarnings[0].message).toContain("duplicate record");
+    expect(insights.data.historical).toHaveProperty("degradingServices");
+    expect(insights.data.historical).toHaveProperty("errorSpikes");
+    expect(insights.data.historical).toHaveProperty("costAnomalies");
+  });
+
+  it("applies an inclusive date range consistently across all three endpoints", async () => {
+    const date = cleanedUsage.records.find((record) => record.p95_ms == null).date;
+    const query = `?service=all&startDate=${date}&endDate=${date}`;
+    const [usageResponse, summaryResponse, insightsResponse] = await Promise.all([
+      getUsage(request("usage", query)),
+      getSummary(request("summary", query)),
+      getInsights(request("insights", query)),
+    ]);
+    const usage = await usageResponse.json();
+    const summary = await summaryResponse.json();
+    const insights = await insightsResponse.json();
+    expect(usage.meta.selectedRange).toEqual({ startDate: date, endDate: date });
+    expect(usage.data.historical.every((record) => record.date === date)).toBe(true);
+    expect(summary.data.historical.totalRequests).toBe(usage.data.historical.reduce((sum, row) => sum + row.requests, 0));
+    expect(insights.data.historical.dataQualityWarnings.some((warning) => warning.message.includes("missing"))).toBe(true);
   });
 
   it("uses one consistent client error shape for unknown services", async () => {
@@ -43,6 +64,16 @@ describe("usage API", () => {
       const response = await get(request(endpoint, "?service=not-a-service"));
       expect(response.status).toBe(400);
       expect(await response.json()).toMatchObject({ error: { code: "INVALID_REQUEST" } });
+    }
+  });
+
+  it("rejects malformed dates and reversed ranges consistently", async () => {
+    for (const query of ["?startDate=2026-02-31", "?startDate=2026-10-20&endDate=2026-10-10"]) {
+      for (const [get, endpoint] of [[getUsage, "usage"], [getSummary, "summary"], [getInsights, "insights"]]) {
+        const response = await get(request(endpoint, query));
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ error: { code: "INVALID_REQUEST" } });
+      }
     }
   });
 });

@@ -1,10 +1,10 @@
-import { aggregateByService } from "../lib/usage.js";
+import { aggregateByServiceAnalytics } from "../lib/analytics.js";
 
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
 
 export function ServiceUsageTable({ records, isFetching }) {
-  const rows = aggregateByService(records);
+  const rows = aggregateByServiceAnalytics(records);
   return (
     <section className="data-panel" aria-labelledby="usage-heading">
       <div className="section-heading">
@@ -22,7 +22,7 @@ export function ServiceUsageTable({ records, isFetching }) {
           </tr>)}</tbody>
         </table>
       </div>}
-      <div className="table-footnote">Totals cover the complete dataset window shown above.</div>
+      <div className="table-footnote">Totals reflect the selected date range.</div>
     </section>
   );
 }

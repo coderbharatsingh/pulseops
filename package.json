@@ -7,16 +7,20 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint app components lib tests *.js *.mjs",
-    "test": "vitest run"
+    "lint": "eslint app components hooks lib scripts tests workers *.js *.mjs",
+    "test": "vitest run",
+    "cache:clear": "node scripts/clear-backend-cache.js"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.90.0",
+    "date-fns": "^3.6.0",
     "lucide-react": "^0.468.0",
     "next": "^16.4.6",
     "react": "^19.0.0",
+    "react-date-range": "^2.0.1",
     "react-dom": "^19.0.0",
-    "react-loading-skeleton": "^3.5.0"
+    "react-loading-skeleton": "^3.5.0",
+    "recharts": "^3.11.3"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.3",
