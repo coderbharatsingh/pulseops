@@ -16,13 +16,21 @@ Open http://localhost:3000.
 
 - `GET /api/usage` returns cleaned records and dataset metadata.
 - `GET /api/summary` returns request, error-rate, and cost totals.
-- `GET /api/insights` returns data-quality warnings based on the source data.
+- `GET /api/insights` returns data-quality warnings based on the source data. Trend and anomaly arrays remain empty until evidence-backed detection rules are added.
 
-Each endpoint accepts an optional `service` query parameter. Omit it or use `service=all` to include every service. The available service names are returned by `/api/usage`.
+Each endpoint accepts an optional `service` query parameter. Omit it or use `service=all` to include every service. The available service names are returned by `/api/usage`. An unknown service returns HTTP 400 with a consistent `error` response.
+
+Examples:
+
+```text
+GET /api/usage
+GET /api/summary?service=payments-api
+GET /api/insights?service=all
+```
 
 ## Tests
 
-Run `npm test` for the data and API test suite.
+Run `npm test` for the data, API, and dashboard interaction tests. Run `npm run lint` for ESLint.
 
 ## Data notes
 
