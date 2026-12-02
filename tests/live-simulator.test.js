@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextSimulatedSnapshot } from "../lib/live-simulator.js";
+import { advanceTodayRecords, nextSimulatedSnapshot } from "../lib/live-simulator.js";
 
 describe("demo live-data simulator", () => {
   const source = [
@@ -21,5 +21,25 @@ describe("demo live-data simulator", () => {
     const second = nextSimulatedSnapshot(source, first, "2026-12-02", 30_000, () => 0.5);
     expect(second[0].requests).toBe(first[0].requests * 2);
     expect(second[0].errors).toBe(first[0].errors * 2);
+  });
+
+  it("appends missing services and updates existing rows for today", () => {
+    const today = "2026-12-02";
+    const first = advanceTodayRecords(source, today, 30_000, () => 0.5);
+    const firstTodayRows = first.filter((row) => row.date === today);
+    expect(firstTodayRows).toHaveLength(2);
+    expect(firstTodayRows.every((row) => row.demo_generated)).toBe(true);
+
+    const withExistingRow = [...source, {
+      date: today, service: "payments-api", region: "ap-south-1",
+      requests: 100, errors: 2, p95_ms: 120, cost_usd: 0.1,
+    }];
+    const advanced = advanceTodayRecords(withExistingRow, today, 30_000, () => 0.5);
+    const todayRows = advanced.filter((row) => row.date === today);
+    const payments = todayRows.find((row) => row.service === "payments-api");
+    expect(payments.requests).toBeGreaterThan(100);
+    expect(payments.demo_updated).toBe(true);
+    expect(todayRows.filter((row) => row.service === "payments-api")).toHaveLength(1);
+    expect(todayRows.some((row) => row.service === "search" && row.demo_generated)).toBe(true);
   });
 });

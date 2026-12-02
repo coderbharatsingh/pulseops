@@ -7,8 +7,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint app components lib tests *.js *.mjs",
-    "test": "vitest run"
+    "lint": "eslint app components hooks lib scripts tests workers *.js *.mjs",
+    "test": "vitest run",
+    "cache:clear": "node scripts/clear-backend-cache.js"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.90.0",

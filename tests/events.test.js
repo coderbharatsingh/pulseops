@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET } from "../app/api/events/route.js";
 import { appEvents, emitDayRolledOver } from "../lib/events.js";
 
-function connect() {
+async function connect() {
   const request = new Request("http://localhost/api/events");
-  const response = GET(request);
+  const response = await GET(request);
   return { request, response, reader: response.body.getReader() };
 }
 
@@ -19,7 +19,7 @@ afterEach(() => vi.useRealTimers());
 describe("SSE endpoint", () => {
   it("confirms a connection and removes event listeners when the client leaves", async () => {
     const before = appEvents.listenerCount("data-updated");
-    const { response, reader } = connect();
+    const { response, reader } = await connect();
     expect(response.headers.get("content-type")).toContain("text/event-stream");
     const chunk = await readUntil(reader, "event: connected");
     expect(chunk).toContain("event: connected");
@@ -30,8 +30,8 @@ describe("SSE endpoint", () => {
   });
 
   it("broadcasts source updates to multiple connected clients", async () => {
-    const first = connect();
-    const second = connect();
+    const first = await connect();
+    const second = await connect();
     await readUntil(first.reader, "event: connected");
     await readUntil(second.reader, "event: connected");
     const firstEvent = first.reader.read();
@@ -45,7 +45,7 @@ describe("SSE endpoint", () => {
 
   it("sends heartbeat events", async () => {
     vi.useFakeTimers();
-    const { reader } = connect();
+    const { reader } = await connect();
     await reader.read();
     const heartbeat = readUntil(reader, "event: heartbeat");
     await vi.advanceTimersByTimeAsync(25_000);
@@ -54,8 +54,8 @@ describe("SSE endpoint", () => {
   });
 
   it("broadcasts one day-rollover event for a date to connected clients", async () => {
-    const first = connect();
-    const second = connect();
+    const first = await connect();
+    const second = await connect();
     await readUntil(first.reader, "event: connected");
     await readUntil(second.reader, "event: connected");
     const firstEvent = first.reader.read();

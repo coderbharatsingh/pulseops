@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GET as getUsage } from "../app/api/usage/route.js";
 import { GET as getSummary } from "../app/api/summary/route.js";
 import { GET as getInsights } from "../app/api/insights/route.js";
+import { cleanedUsage } from "../lib/usage.js";
 
 const request = (endpoint, query = "") => new Request(`http://localhost/api/${endpoint}${query}`);
 
@@ -42,7 +43,8 @@ describe("usage API", () => {
   });
 
   it("applies an inclusive date range consistently across all three endpoints", async () => {
-    const query = "?service=all&startDate=2026-10-15&endDate=2026-10-15";
+    const date = cleanedUsage.records.find((record) => record.p95_ms == null).date;
+    const query = `?service=all&startDate=${date}&endDate=${date}`;
     const [usageResponse, summaryResponse, insightsResponse] = await Promise.all([
       getUsage(request("usage", query)),
       getSummary(request("summary", query)),
@@ -51,8 +53,8 @@ describe("usage API", () => {
     const usage = await usageResponse.json();
     const summary = await summaryResponse.json();
     const insights = await insightsResponse.json();
-    expect(usage.meta.selectedRange).toEqual({ startDate: "2026-10-15", endDate: "2026-10-15" });
-    expect(usage.data.historical.every((record) => record.date === "2026-10-15")).toBe(true);
+    expect(usage.meta.selectedRange).toEqual({ startDate: date, endDate: date });
+    expect(usage.data.historical.every((record) => record.date === date)).toBe(true);
     expect(summary.data.historical.totalRequests).toBe(usage.data.historical.reduce((sum, row) => sum + row.requests, 0));
     expect(insights.data.historical.dataQualityWarnings.some((warning) => warning.message.includes("missing"))).toBe(true);
   });

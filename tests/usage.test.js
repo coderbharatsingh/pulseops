@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { aggregateByService, cleanUsageData, cleanedUsage, currentDateInIST, selectService, splitByToday, summarize } from "../lib/usage.js";
-import { aggregateDaily, buildChartData, detectInsights, filterUsageRecords } from "../lib/analytics.js";
+import { aggregateDaily, buildChartData, detectInsights, detectInsightsByPeriod, filterUsageRecords } from "../lib/analytics.js";
+import sourceRows from "../service-usage.json";
 
 describe("bundled usage data", () => {
   it("normalizes services and removes duplicate and invalid records", () => {
@@ -9,12 +10,23 @@ describe("bundled usage data", () => {
     expect(cleanedUsage.services).toContain("payments-api");
     expect(cleanedUsage.services).not.toContain("Payments-API");
     expect(cleanedUsage.quality).toEqual({ duplicatesRemoved: 1, invalidRecords: 1, missingValues: 2 });
-    expect(cleanedUsage.dateRange).toEqual({ min: "2026-10-01", max: "2026-10-30" });
+    const sourceDates = sourceRows.map((record) => record.date).sort();
+    expect(cleanedUsage.dateRange).toEqual({ min: sourceDates[0], max: sourceDates.at(-1) });
   });
 
   it("keeps missing P95 values without turning them into zero", () => {
     expect(cleanedUsage.records.filter((record) => record.p95_ms == null)).toHaveLength(2);
     expect(cleanedUsage.records.some((record) => record.cost_usd < 0)).toBe(false);
+  });
+
+  it("keeps source coverage anchored to bundled rows when demo-live rows are added", () => {
+    const result = cleanUsageData([...cleanedUsage.records, {
+      date: "2026-12-02", service: "payments-api", region: "demo-live",
+      requests: 25, errors: 1, p95_ms: 120, cost_usd: 0.02, demo_generated: true,
+    }]);
+    expect(result.dateRange).toEqual(cleanedUsage.dateRange);
+    expect(result.liveDemoRecords).toBe(1);
+    expect(result.records.at(-1).date).toBe("2026-12-02");
   });
 
   it("reports malformed source rows as invalid instead of crashing", () => {
@@ -92,5 +104,7 @@ describe("bundled usage data", () => {
     expect(findings.errorSpikes.some((item) => item.date === "2026-10-15")).toBe(true);
     expect(findings.costAnomalies.some((item) => item.date === "2026-10-15")).toBe(true);
     expect(detectInsights(records.slice(0, 10))).toEqual({ degradingServices: [], errorSpikes: [], costAnomalies: [] });
+    const withLiveRow = [...records, { ...records.at(-1), date: "2026-12-02", errors: 2, cost_usd: 1 }];
+    expect(detectInsightsByPeriod(withLiveRow, "2026-12-02").errorSpikes.some((item) => item.date === "2026-10-15")).toBe(true);
   });
 });

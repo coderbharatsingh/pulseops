@@ -25,7 +25,7 @@ export function OperationalInsights({ findings, warnings = [] }) {
   return <section className="insights-panel" aria-labelledby="insights-heading">
     <div className="section-heading">
       <div><p className="eyebrow">ATTENTION NEEDED</p><h2 id="insights-heading">Operational insights</h2></div>
-      {operationalCount === 0 && warnings.length === 0 && <span className="healthy-label"><Activity size={14} /> All services operating normally</span>}
+      {operationalCount === 0 && warnings.length === 0 && <span className="healthy-label"><Activity size={14} /> No findings for this range</span>}
     </div>
     <div className="insights-grid">
       {groups.map(([title, key, icon]) => <InsightGroup key={key} title={title} items={findings?.[key] ?? []} icon={icon} />)}

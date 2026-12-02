@@ -1,4 +1,5 @@
-import { buildChartData, detectInsights, filterUsageRecords } from "../lib/analytics.js";
+import { buildChartData, detectInsightsByPeriod, filterUsageRecords } from "../lib/analytics.js";
+import { currentDateInIST } from "../lib/date-range.js";
 
 let eventSource;
 
@@ -49,7 +50,7 @@ self.addEventListener("message", (event) => {
         type: "ANALYTICS",
         requestId: message.requestId,
         charts: buildChartData(filteredRecords),
-        insights: detectInsights(filteredRecords),
+        insights: detectInsightsByPeriod(filteredRecords, currentDateInIST()),
       });
     } catch (error) {
       self.postMessage({ type: "ANALYTICS_ERROR", requestId: message.requestId, message: error.message });

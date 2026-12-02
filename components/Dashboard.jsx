@@ -1,7 +1,7 @@
 "use client";
 
 import { Activity, CircleDollarSign, Gauge, RefreshCw, TriangleAlert, Wifi, WifiOff } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useDashboardData } from "../hooks/useDashboardData.js";
 import { useLiveUpdates } from "../hooks/useLiveUpdates.js";
 import { DateRangeFilter } from "./DateRangeFilter.jsx";
@@ -11,7 +11,7 @@ import { DataQualityPanel } from "./DataQualityPanel.jsx";
 import { DashboardSkeleton } from "./DashboardSkeleton.jsx";
 import { AnalyticsCharts } from "./AnalyticsCharts.jsx";
 import { OperationalInsights } from "./OperationalInsights.jsx";
-import { quickRange } from "../lib/date-range.js";
+import { dashboardFilterUrl } from "../lib/dashboard-filters.js";
 
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
@@ -36,8 +36,12 @@ function combineSummary(periods) {
   };
 }
 
+function latestGeneratedAt(responses) {
+  return responses.map((response) => response.meta.generatedAt).sort().at(-1);
+}
+
 function LiveStatus({ status, enabled, onToggle, onReconnect }) {
-  const labels = { connected: "Connected", connecting: "Connecting", reconnecting: "Reconnecting", disconnected: "Disconnected", disabled: "Live updates off" };
+  const labels = { connected: "Connected", connecting: "Connecting", reconnecting: "Reconnecting", disconnected: "Disconnected", unsupported: "Live updates unavailable", disabled: "Live updates off" };
   const Icon = status === "connected" ? Wifi : WifiOff;
   return <div className="live-controls">
     <span className={`live-status ${status}`}><Icon size={14} />{labels[status] ?? "Disconnected"}</span>
@@ -46,35 +50,52 @@ function LiveStatus({ status, enabled, onToggle, onReconnect }) {
   </div>;
 }
 
-export function Dashboard({ initialData }) {
+export function Dashboard({ initialData, initialFilters }) {
   const coverage = initialData.usage.meta.dateRange;
-  const [service, setService] = useState("all");
-  const [range, setRange] = useState(() => quickRange("30", coverage));
+  const [service, setService] = useState(initialFilters.service);
+  const [range, setRange] = useState(initialFilters.range);
+  const [rangePreset, setRangePreset] = useState(initialFilters.preset);
   const [liveEnabled, setLiveEnabled] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [lastSuccessfulUpdate, setLastSuccessfulUpdate] = useState(initialData.usage.meta.generatedAt);
   const filters = useMemo(() => ({ service, startDate: range.startDate, endDate: range.endDate }), [service, range.startDate, range.endDate]);
-  const { usage, summary, insights, refreshAll } = useDashboardData(filters, initialData);
+  const filterStateRef = useRef({ service, preset: rangePreset, range });
+  const updateFilterState = useCallback((changes) => {
+    const next = { ...filterStateRef.current, ...changes };
+    filterStateRef.current = next;
+    setService(next.service);
+    setRange(next.range);
+    setRangePreset(next.preset);
+    const nextUrl = dashboardFilterUrl(window.location.href, next);
+    window.history.replaceState(window.history.state, "", nextUrl);
+  }, []);
+  const { usage, summary, insights, refreshAll, invalidateForDate, applyLiveSnapshot } = useDashboardData(filters, initialData);
   const records = useMemo(() => usage.data ? [...usage.data.data.today, ...usage.data.data.historical] : [], [usage.data]);
-  const { status, analytics, analyticsError, reconnect } = useLiveUpdates({
+  const { status, workerAvailable, analytics, analyticsError, reconnect } = useLiveUpdates({
     enabled: liveEnabled,
     records,
     filters,
     onDataUpdated: async (event) => {
+      applyLiveSnapshot(event);
+      setLastSuccessfulUpdate(event.updatedAt ?? new Date().toISOString());
+    },
+    onDayRolledOver: async (event) => {
+      await invalidateForDate(event.date);
       if (event.date < filters.startDate || event.date > filters.endDate) return;
       try {
-        const result = await refreshAll(true);
-        return result;
-      } catch { /* The query error state remains visible when the refreshed request fails. */ }
-    },
-    onDayRolledOver: async () => {
-      try {
         const result = await refreshAll(false);
+        setLastSuccessfulUpdate(latestGeneratedAt([result.usage, result.summary, result.insights]));
         return result;
       } catch { /* The query error state remains visible when the rollover request fails. */ }
     },
   });
 
   const queries = [usage, summary, insights];
+  const queriesReady = queries.every((query) => query.isSuccess && !query.isFetching && query.data?.meta?.generatedAt);
+  const lastUpdated = queriesReady
+    ? latestGeneratedAt(queries.map((query) => query.data))
+    : lastSuccessfulUpdate;
+  const visibleLiveStatus = !liveEnabled ? "disabled" : workerAvailable ? status : "unsupported";
   const apiError = queries.find((query) => query.isError)?.error;
   const isLoading = queries.some((query) => query.isLoading);
   const totals = summary.data ? combineSummary(summary.data.data) : null;
@@ -91,6 +112,7 @@ export function Dashboard({ initialData }) {
     setIsRefreshing(true);
     try {
       const result = await refreshAll(true);
+      setLastSuccessfulUpdate(latestGeneratedAt([result.usage, result.summary, result.insights]));
       return result;
     } catch {
       // The query error state reports any failed request.
@@ -117,7 +139,13 @@ export function Dashboard({ initialData }) {
             <p className="subtitle">Usage, reliability, and spend across your services.</p>
           </div>
           <div className="header-actions">
-            <div className="updated-at"><span>Last updated</span><time dateTime={usage.data?.meta.generatedAt}>{timestamp.format(new Date(usage.data?.meta.generatedAt ?? initialData.usage.meta.generatedAt))} IST</time></div>
+            <div className="updated-at"><span>Last updated</span><time dateTime={lastUpdated}>{timestamp.format(new Date(lastUpdated))} IST</time></div>
+            <LiveStatus
+              status={visibleLiveStatus}
+              enabled={liveEnabled}
+              onToggle={(event) => setLiveEnabled(event.target.checked)}
+              onReconnect={reconnect}
+            />
             <button className="refresh-button" type="button" onClick={refresh} disabled={isRefreshing}>
               <RefreshCw size={15} className={isRefreshing ? "spin" : ""} />{isRefreshing ? "Refreshing" : "Refresh"}
             </button>
@@ -127,22 +155,21 @@ export function Dashboard({ initialData }) {
         <section className="filter-panel" aria-label="Dashboard filters">
           <label className="service-control">
             <span>Service</span>
-            <select value={service} onChange={(event) => setService(event.target.value)} aria-label="Filter by service">
+            <select value={service} onChange={(event) => updateFilterState({ service: event.target.value })} aria-label="Filter by service">
               <option value="all">All services</option>
               {(usage.data?.meta.services ?? initialData.usage.meta.services).map((name) => <option key={name} value={name}>{name}</option>)}
             </select>
           </label>
-          <DateRangeFilter coverage={coverage} range={range} onChange={setRange} />
+          <DateRangeFilter
+            range={range}
+            preset={rangePreset}
+            onSelectionChange={updateFilterState}
+            hasResults={records.length > 0}
+            isLoading={isLoading || Boolean(apiError)}
+          />
           <div className="filter-note">
             Snapshot coverage: {sourceRangeLabel}
-            {usage.data?.meta.liveDemoData && <span className="demo-data-note"> · Today includes simulated live activity</span>}
           </div>
-          <LiveStatus
-            status={status}
-            enabled={liveEnabled}
-            onToggle={(event) => setLiveEnabled(event.target.checked)}
-            onReconnect={reconnect}
-          />
         </section>
 
         {apiError && <div className="error-banner" role="alert"><TriangleAlert size={18} />{apiError.message}</div>}
@@ -161,11 +188,10 @@ export function Dashboard({ initialData }) {
           <DataQualityPanel quality={usage.data.dataQuality} warnings={qualityWarnings} />
         </>}
 
-        {!apiError && !isLoading && records.length === 0 && <div className="empty-dashboard" role="status">
-          <TriangleAlert size={20} /><strong>No source records in this range</strong><span>Try a date range within the available snapshot: {sourceRangeLabel}.</span>
-        </div>}
-
-        <footer className="footer"><span>PulseOps · Static service usage snapshot</span><span>{usage.data?.meta.totalRecords ?? "—"} cleaned records · Selected: {dateRangeLabel} · IST</span></footer>
+        <footer className="footer">
+          <span>PulseOps · Source snapshot{usage.data?.meta.liveDemoData && " · Simulated live rows included"}</span>
+          <span>{usage.data?.meta.totalRecords ?? "—"} cleaned records · Selected: {dateRangeLabel} · IST</span>
+        </footer>
       </div>
     </main>
   );

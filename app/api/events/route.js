@@ -3,8 +3,8 @@ import { ensureSourceMonitorStarted } from "../../../lib/source-monitor.js";
 
 export const dynamic = "force-dynamic";
 
-export function GET(request) {
-  ensureSourceMonitorStarted();
+export async function GET(request) {
+  await ensureSourceMonitorStarted();
   let cleanupStream = () => {};
   const stream = new ReadableStream({
     start(controller) {

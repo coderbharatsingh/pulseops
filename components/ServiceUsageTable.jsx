@@ -22,7 +22,7 @@ export function ServiceUsageTable({ records, isFetching }) {
           </tr>)}</tbody>
         </table>
       </div>}
-      <div className="table-footnote">Totals cover the complete dataset window shown above.</div>
+      <div className="table-footnote">Totals reflect the selected date range.</div>
     </section>
   );
 }

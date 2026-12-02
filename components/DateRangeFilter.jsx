@@ -13,19 +13,25 @@ const options = [
   { key: "custom", label: "Custom range" },
 ];
 
-export function DateRangeFilter({ coverage, range, onChange }) {
-  const [active, setActive] = useState("30");
+export function DateRangeFilter({ range, preset, onChange, onPresetChange, onSelectionChange, hasResults, isLoading }) {
   const [isOpen, setIsOpen] = useState(false);
   const [focusRange, setFocusRange] = useState([0, 0]);
 
   function chooseOption(option) {
-    setActive(option.key);
+    if (onSelectionChange) {
+      onSelectionChange({
+        preset: option.key,
+        ...(option.key === "custom" ? {} : { range: quickRange(option.key) }),
+      });
+    } else {
+      onPresetChange(option.key);
+    }
     if (option.key === "custom") {
       setIsOpen((open) => !open);
       return;
     }
     setIsOpen(false);
-    onChange(quickRange(option.key, coverage));
+    if (!onSelectionChange) onChange(quickRange(option.key));
   }
 
   function changeCustomRange(selection) {
@@ -33,7 +39,8 @@ export function DateRangeFilter({ coverage, range, onChange }) {
     if (!selected?.startDate || !selected?.endDate) return;
     const startDate = dateToIso(selected.startDate);
     const endDate = dateToIso(selected.endDate);
-    onChange({ startDate, endDate });
+    if (onSelectionChange) onSelectionChange({ preset: "custom", range: { startDate, endDate } });
+    else onChange({ startDate, endDate });
     if (focusRange[1] === 1) setIsOpen(false);
   }
 
@@ -42,24 +49,23 @@ export function DateRangeFilter({ coverage, range, onChange }) {
       <div className="date-filter-label"><CalendarDays size={14} /> Date range</div>
       <div className="date-segments" role="radiogroup" aria-label="Date range">
         {options.map((option) => <button
-          className={active === option.key ? "date-segment active" : "date-segment"}
+          className={preset === option.key ? "date-segment active" : "date-segment"}
           type="button"
           key={option.key}
           role="radio"
-          aria-checked={active === option.key}
+          aria-checked={preset === option.key}
           onClick={() => chooseOption(option)}
         >{option.label}{option.key === "custom" && <ChevronDown size={13} />}</button>)}
       </div>
       <p className="selected-range">{range.startDate} – {range.endDate}</p>
-      {active === "today" && (range.startDate < coverage.min || range.startDate > coverage.max) &&
-        <p className="range-note">No source records exist for today; the snapshot ends on {coverage.max}.</p>}
+      {!isLoading && !hasResults && <p className="range-note" role="status">No usage records were returned for this date range.</p>}
       {isOpen && <div className="calendar-popover">
         <DateRange
           ranges={[{ startDate: isoToLocalDate(range.startDate), endDate: isoToLocalDate(range.endDate), key: "selection" }]}
           onChange={changeCustomRange}
           onRangeFocusChange={setFocusRange}
-          minDate={isoToLocalDate(coverage.min)}
-          maxDate={isoToLocalDate(coverage.max)}
+          months={2}
+          direction="horizontal"
           moveRangeOnFirstSelection={false}
           retainEndDateOnFirstSelection={false}
           rangeColors={["#526fd4"]}
