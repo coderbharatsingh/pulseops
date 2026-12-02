@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { aggregateByService, cleanUsageData, cleanedUsage, currentDateInIST, selectService, splitByToday, summarize } from "../lib/usage.js";
+import { aggregateDaily, buildChartData, detectInsights, filterUsageRecords } from "../lib/analytics.js";
 
 describe("bundled usage data", () => {
   it("normalizes services and removes duplicate and invalid records", () => {
@@ -55,5 +56,41 @@ describe("bundled usage data", () => {
     expect(payments.requests).toBe(3038973);
     expect(payments.daysReported).toBe(30);
     expect(rows).toHaveLength(8);
+  });
+
+  it("filters, aggregates daily trends, and preserves null latency gaps", () => {
+    const records = [
+      { date: "2026-10-01", service: "alpha", requests: 10, errors: 1, p95_ms: 100, cost_usd: 2 },
+      { date: "2026-10-01", service: "alpha", requests: 30, errors: 3, p95_ms: null, cost_usd: 4 },
+      { date: "2026-10-02", service: "beta", requests: 5, errors: 0, p95_ms: 20, cost_usd: 1 },
+    ];
+    const selected = filterUsageRecords(records, { service: "alpha", startDate: "2026-10-01", endDate: "2026-10-01" });
+    expect(selected).toHaveLength(2);
+    expect(aggregateDaily(selected)).toEqual([{ date: "2026-10-01", requests: 40, errors: 4 }]);
+    const charts = buildChartData(records);
+    expect(charts.latencyTrends[0].alpha).toBe(100);
+    expect(charts.latencyTrends[1].alpha).toBeNull();
+    expect(charts.errorRateByService[0].service).toBe("alpha");
+    expect(charts.costByService[0].service).toBe("alpha");
+  });
+
+  it("reports conservative evidence-backed deterioration and spikes", () => {
+    const records = Array.from({ length: 15 }, (_, day) => {
+      const date = new Date(Date.UTC(2026, 9, 1 + day)).toISOString().slice(0, 10);
+      const recent = day >= 7;
+      return {
+        date,
+        service: "alpha",
+        requests: 1000,
+        errors: recent ? (day === 14 ? 80 : 20) : 10,
+        p95_ms: recent ? 140 : 100,
+        cost_usd: day === 14 ? 500 : 100,
+      };
+    });
+    const findings = detectInsights(records);
+    expect(findings.degradingServices.some((item) => item.service === "alpha")).toBe(true);
+    expect(findings.errorSpikes.some((item) => item.date === "2026-10-15")).toBe(true);
+    expect(findings.costAnomalies.some((item) => item.date === "2026-10-15")).toBe(true);
+    expect(detectInsights(records.slice(0, 10))).toEqual({ degradingServices: [], errorSpikes: [], costAnomalies: [] });
   });
 });
