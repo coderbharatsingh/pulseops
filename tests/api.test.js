@@ -13,7 +13,9 @@ describe("usage API", () => {
     expect(body.meta.services).toHaveLength(8);
     expect(body.meta.totalRecords).toBe(239);
     expect(body.dataQuality).toEqual({ duplicatesRemoved: 1, invalidRecords: 1, missingValues: 2 });
-    expect(body.data.records).toHaveLength(239);
+    expect(body.data.today).toHaveLength(0);
+    expect(body.data.historical).toHaveLength(239);
+    expect(body.dataQuality).toHaveProperty("missingValues", 2);
   });
 
   it("applies the same service filter to all endpoints", async () => {
@@ -25,11 +27,15 @@ describe("usage API", () => {
     const usage = await usageResponse.json();
     const summary = await summaryResponse.json();
     const insights = await insightsResponse.json();
-    expect(usage.data.records).toHaveLength(31);
-    expect(usage.data.records.every((record) => record.service === "payments-api")).toBe(true);
-    expect(summary.data.totalRequests).toBe(3038973);
+    expect(usage.data.historical).toHaveLength(31);
+    expect(usage.data.historical.every((record) => record.service === "payments-api")).toBe(true);
+    expect(summary.data.today.totalRequests).toBe(0);
+    expect(summary.data.historical.totalRequests).toBe(3038973);
     expect(summary.meta.service).toBe("payments-api");
-    expect(insights.data).toHaveProperty("dataQualityWarnings");
+    expect(insights.data.historical).toHaveProperty("dataQualityWarnings");
+    expect(insights.data.today.dataQualityWarnings).toHaveLength(0);
+    expect(insights.data.historical.dataQualityWarnings).toHaveLength(1);
+    expect(insights.data.historical.dataQualityWarnings[0].message).toContain("duplicate record");
   });
 
   it("uses one consistent client error shape for unknown services", async () => {

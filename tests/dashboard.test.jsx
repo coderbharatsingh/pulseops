@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Dashboard } from "../components/Dashboard.jsx";
+import { DashboardSkeleton } from "../components/DashboardSkeleton.jsx";
 import { insightsResponse, summaryResponse, usageResponse } from "../lib/api.js";
 import { selectService } from "../lib/usage.js";
 
@@ -24,6 +25,12 @@ afterEach(() => {
 });
 
 describe("dashboard", () => {
+  it("renders the loading skeleton using the dashboard layout", () => {
+    render(<DashboardSkeleton />);
+    expect(screen.getByRole("status", { name: "Loading dashboard" })).toBeTruthy();
+    expect(document.querySelectorAll(".skeleton-card")).toHaveLength(3);
+  });
+
   it("renders server-provided KPIs and service options", () => {
     renderDashboard();
     expect(screen.getByText("44,543,545")).toBeTruthy();

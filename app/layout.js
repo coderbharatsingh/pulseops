@@ -1,4 +1,5 @@
 import "./globals.css";
+import "react-loading-skeleton/dist/skeleton.css";
 import { Providers } from "./providers.js";
 
 export const metadata = {
